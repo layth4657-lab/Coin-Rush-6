@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Coin Rush - Mobile & Desktop Friendly</title>
+<style>
+  body { margin:0; background:black; overflow:hidden; font-family:Arial,sans-serif; }
+  canvas { display:block; margin:auto; background:#111; }
+  .menu {
+    position: fixed; top:10%; left:50%; transform:translateX(-50%);
+    color:white; text-align:center;
+  }
+  .menu button, .menu select {
+    margin:5px; padding:8px 15px; font-size:16px;
+    cursor:pointer; border-radius:8px; border:none;
+    background:#222; color:white;
+  }
+  .menu button:hover, .menu select:hover { background:#444; }
+
+  .controls {
+    position: fixed; bottom:20px; left:20px;
+    display: grid; grid-template-columns:60px 60px 60px; grid-template-rows:60px 60px; gap:10px;
+    touch-action: none;
+  }
+  .btn {
+    width:60px; height:60px; background:#222; color:white; font-size:24px;
+    border-radius:10px; text-align:center; line-height:60px; user-select:none;
+  }
+  .btn:active { background:#444; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<div class="menu" id="menu">
+  <h1>Coin Rush</h1>
+  <p>Select Skin (Coins required):</p>
+  <select id="skinSelect">
+    <option value="lime">Default (0 coins)</option>
+    <option value="cyan">Cyan (50 coins)</option>
+    <option value="magenta">Magenta (100 coins)</option>
+    <option value="gold">Gold (150 coins)</option>
+  </select>
+  <p id="coinsDisplay">Coins: 0</p>
+  <button onclick="startGame()">Start Game</button>
+  <p>Highscore: <span id="highscore">0</span></p>
+</div>
+
+<div class="controls">
+  <div></div><div class="btn" id="up">↑</div><div></div>
+  <div class="btn" id="left">←</div><div class="btn" id="down">↓</div><div class="btn" id="right">→</div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// Player class
+class Player {
+  constructor() { this.size=20; this.color="lime"; this.speed=5; this.reset(); }
+  reset() { this.x=canvas.width/2; this.y=canvas.height/2; }
+  draw() { ctx.fillStyle=this.color; ctx.fillRect(this.x,this.y,this.size,this.size); }
+  move(keys){
+    if(keys.up) this.y -= this.speed;
+    if(keys.down) this.y += this.speed;
+    if(keys.left) this.x -= this.speed;
+    if(keys.right) this.x += this.speed;
+    this.x = Math.max(0, Math.min(this.x, canvas.width-this.size));
+    this.y = Math.max(0, Math.min(this.y, canvas.height-this.size));
+  }
+}
+
+// Enemy class
+class Enemy {
+  constructor() {
+    this.size=20;
+    this.x = Math.random()<0.5?0:canvas.width-this.size;
+    this.y = Math.random()*canvas.height;
+    this.color="red";
+    this.speed=2+Math.random()*2;
+  }
+  draw() { ctx.fillStyle=this.color; ctx.fillRect(this.x,this.y,this.size,this.size);}
+  update(player){
+    const dx=player.x-this.x, dy=player.y-this.y;
+    const dist=Math.hypot(dx,dy);
+    this.x+=(dx/dist)*this.speed;
+    this.y+=(dy/dist)*this.speed;
+  }
+}
+
+// Coin class
+class Coin {
+  constructor() {
+    this.size=10;
+    this.x=Math.random()*(canvas.width-this.size);
+    this.y=Math.random()*(canvas.height-this.size);
+    this.color="yellow";
+  }
+  draw(){
+    ctx.fillStyle=this.color;
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+
+// Game setup
+const player = new Player();
+let enemies=[], coins=[], keys={up:false, down:false, left:false, right:false}, score=0, gameRunning=false;
+let playerColor="lime";
+let totalCoins = parseInt(localStorage.getItem("coins"))||0;
+let highscore = parseInt(localStorage.getItem("highscore"))||0;
+
+document.getElementById("coinsDisplay").innerText="Coins: "+totalCoins;
+document.getElementById("highscore").innerText=highscore;
+
+// Spawn enemies and coins
+function spawnEnemy(){ if(!gameRunning) return; enemies.push(new Enemy()); }
+function spawnCoin(){ if(!gameRunning) return; coins.push(new Coin()); }
+setInterval(spawnEnemy,2000);
+setInterval(spawnCoin,3000);
+
+// Handle touch buttons
+["up","down","left","right"].forEach(dir=>{
+  const btn=document.getElementById(dir);
+  btn.addEventListener("touchstart", e=>{ e.preventDefault(); keys[dir]=true; });
+  btn.addEventListener("touchend", e=>{ e.preventDefault(); keys[dir]=false; });
+  btn.addEventListener("touchcancel", e=>{ e.preventDefault(); keys[dir]=false; });
+});
+
+// Desktop keys (W/A/S/D)
+window.addEventListener("keydown", e=>{
+  if(e.key.toLowerCase()==="w") keys.up=true;
+  if(e.key.toLowerCase()==="s") keys.down=true;
+  if(e.key.toLowerCase()==="a") keys.left=true;
+  if(e.key.toLowerCase()==="d") keys.right=true;
+});
+window.addEventListener("keyup", e=>{
+  if(e.key.toLowerCase()==="w") keys.up=false;
+  if(e.key.toLowerCase()==="s") keys.down=false;
+  if(e.key.toLowerCase()==="a") keys.left=false;
+  if(e.key.toLowerCase()==="d") keys.right=false;
+});
+
+// Start game
+function startGame(){
+  const skin = document.getElementById("skinSelect").value;
+  const cost = skin==="cyan"?50 : skin==="magenta"?100 : skin==="gold"?150 : 0;
+  if(totalCoins<cost){ alert("Not enough coins!"); return; }
+  playerColor=skin; player.color=playerColor;
+  totalCoins-=cost; localStorage.setItem("coins", totalCoins);
+  document.getElementById("coinsDisplay").innerText="Coins: "+totalCoins;
+
+  document.getElementById("menu").style.display="none";
+  player.reset(); enemies=[]; coins=[]; score=0;
+  gameRunning=true;
+}
+
+// Game over
+function gameOver(){
+  gameRunning=false;
+
+  if(score>highscore){
+    highscore=score;
+    localStorage.setItem("highscore", highscore);
+    document.getElementById("highscore").innerText=highscore;
+  }
+
+  totalCoins += score;
+  localStorage.setItem("coins", totalCoins);
+  document.getElementById("coinsDisplay").innerText=totalCoins;
+
+  ctx.fillStyle="white";
+  ctx.font="60px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("GAME OVER!", canvas.width/2, canvas.height/2);
+  ctx.font="40px Arial";
+  ctx.fillText("Score: "+score, canvas.width/2, canvas.height/2 + 60);
+
+  setTimeout(()=>{ document.getElementById("menu").style.display="block"; },2000);
+}
+
+// Game loop
+function gameLoop(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(gameRunning){
+    player.move(keys);
+    player.draw();
+
+    coins.forEach((coin,i)=>{
+      coin.draw();
+      if(Math.abs(player.x-coin.x)<player.size && Math.abs(player.y-coin.y)<player.size){
+        coins.splice(i,1);
+        score++;
+      }
+    });
+
+    enemies.forEach(enemy=>{
+      enemy.update(player);
+      enemy.draw();
+      if(Math.abs(player.x-enemy.x)<player.size && Math.abs(player.y-enemy.y)<player.size){
+        gameOver();
+      }
+    });
+
+    ctx.fillStyle="white";
+    ctx.font="20px Arial";
+    ctx.fillText("Score: "+score, 20, 30);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
